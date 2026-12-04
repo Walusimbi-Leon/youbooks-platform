@@ -1,0 +1,6 @@
+{
+  "name": "YouBooks",
+  "description": "An open-source web book reading platform for reading EPUB, MOBI, AZW3, FB2, CBZ, and PDF books with customizable typography, highlights, notes, full-text search, and read-aloud support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
