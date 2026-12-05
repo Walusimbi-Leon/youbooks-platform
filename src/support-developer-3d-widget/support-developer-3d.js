@@ -812,7 +812,7 @@ export function createSupportDeveloper3DWidget(container, userOptions = {}) {
         ? hits[0].object.userData.index
         : -1;
     hoveredLetterIdx = nextIdx;
-    renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+    renderer.domElement.style.cursor = !enableOrbit || hits.length > 0 ? 'pointer' : 'grab';
   }
 
   function onPointerLeave() {

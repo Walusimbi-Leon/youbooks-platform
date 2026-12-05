@@ -1,22 +1,30 @@
 import React from 'react';
-import { BookOpen, Keyboard, Layers, ShieldCheck, Upload } from 'lucide-react';
+import { BookOpen, Keyboard, Layers, ShieldCheck } from 'lucide-react';
 
 interface AboutEditionsViewProps {
-  onOpenImport: () => void;
   onGoToLibrary: () => void;
 }
 
 export const AboutEditionsView: React.FC<AboutEditionsViewProps> = ({
-  onOpenImport,
   onGoToLibrary,
 }) => {
-  const formats = [
-    { name: 'EPUB 2 & EPUB 3', detail: 'Reflowable and fixed-layout books, embedded fonts, footnotes, and illustrations.' },
-    { name: 'MOBI & KF8 / AZW3', detail: 'Kindle-compatible unencrypted e-book files parsed directly in your browser.' },
-    { name: 'FB2 & FBZ', detail: 'FictionBook XML and compressed archives with automatic chapter extraction.' },
-    { name: 'PDF Documents', detail: 'Page-accurate rendering with crisp text selection layers via PDF.js.' },
-    { name: 'CBZ Comics', detail: 'Comic book archives rendered cleanly page by page.' },
-    { name: 'Plain Text', detail: 'Instant typographic conversion of .txt manuscripts into paginated chapters.' },
+  const highlights = [
+    {
+      name: 'SGSS Literary Catalog',
+      detail: 'Curated original fiction and manuscripts published exclusively under SGSS Editions.',
+    },
+    {
+      name: 'Archival Typography',
+      detail: 'Paginated or scrolled layouts with Source Serif, Sans, or Mono faces and 5 reading themes.',
+    },
+    {
+      name: 'Synced Reading Progress',
+      detail: 'Your chapter position and reading percentage save automatically across sessions.',
+    },
+    {
+      name: 'Highlights, Bookmarks & Read-Aloud',
+      detail: 'Select passages to highlight or annotate in the margin, search full text, or listen aloud.',
+    },
   ];
 
   const shortcuts = [
@@ -32,13 +40,13 @@ export const AboutEditionsView: React.FC<AboutEditionsViewProps> = ({
           Platform Architecture
         </p>
         <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-medium text-[#1C1917] dark:text-[#EDEAE4] text-balance">
-          YouBooks Web Reading Platform
+          YouBooks · SGSS Editions
         </h1>
         <p className="mt-3 text-base text-[#44403C] dark:text-stone-300 max-w-2xl leading-relaxed">
-          YouBooks is built on the open-source Foliate-js browser rendering engine, redesigned as a
-          fast, privacy-first editorial reading room for reading books directly on the web.
+          YouBooks is built on the open-source Foliate-js browser rendering engine, tailored as the
+          official digital reading room for SGSS books with synced reading progress and editorial
+          typography.
         </p>
-
         <div className="mt-6 flex flex-wrap gap-3">
           <button
             type="button"
@@ -48,14 +56,6 @@ export const AboutEditionsView: React.FC<AboutEditionsViewProps> = ({
             <BookOpen className="w-4 h-4" />
             <span>Browse Library</span>
           </button>
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-[#D6CEBE] dark:border-stone-700 text-[#1C1917] dark:text-[#EDEAE4] hover:bg-[#F3EFE6] dark:hover:bg-stone-800 transition-colors cursor-pointer"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Import Book File</span>
-          </button>
         </div>
       </section>
 
@@ -63,14 +63,14 @@ export const AboutEditionsView: React.FC<AboutEditionsViewProps> = ({
         <div className="space-y-4">
           <div className="flex items-center gap-2 text-sm font-medium text-[#1C1917] dark:text-[#EDEAE4]">
             <Layers className="w-4 h-4 text-[#9A3412] dark:text-amber-400" />
-            <h2>Supported Book Formats</h2>
+            <h2>Reading Experience</h2>
           </div>
           <div className="divide-y divide-[#E5DEC9] dark:divide-stone-800 border-y border-[#E5DEC9] dark:border-stone-800">
-            {formats.map((f) => (
-              <div key={f.name} className="py-3.5">
-                <div className="text-sm font-medium text-[#1C1917] dark:text-[#EDEAE4]">{f.name}</div>
+            {highlights.map((item) => (
+              <div key={item.name} className="py-3.5">
+                <div className="text-sm font-medium text-[#1C1917] dark:text-[#EDEAE4]">{item.name}</div>
                 <p className="mt-0.5 text-xs text-[#78716C] dark:text-stone-400 leading-relaxed">
-                  {f.detail}
+                  {item.detail}
                 </p>
               </div>
             ))}
@@ -98,11 +98,12 @@ export const AboutEditionsView: React.FC<AboutEditionsViewProps> = ({
           <div className="p-5 rounded-lg bg-[#F3EFE6] dark:bg-[#171A1F] border border-[#E5DEC9] dark:border-stone-800 space-y-2">
             <div className="flex items-center gap-2 text-sm font-medium text-[#1C1917] dark:text-[#EDEAE4]">
               <ShieldCheck className="w-4 h-4 text-[#9A3412] dark:text-amber-400" />
-              <span>Local-First Storage</span>
+              <span>Protected SGSS Catalog</span>
             </div>
             <p className="text-xs text-[#78716C] dark:text-stone-400 leading-relaxed">
-              Your uploaded books, reading progress, highlights, and bookmarks stay directly in your
-              browser’s IndexedDB and localStorage—no account sign-up required.
+              Official SGSS manuscripts are served read-only from Firebase Realtime Database via
+              authenticated server workers, keeping catalog integrity protected while saving your
+              personal reading progress.
             </p>
           </div>
         </div>

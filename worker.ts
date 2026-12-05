@@ -1,0 +1,313 @@
+interface Fetcher {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+interface Env {
+  ASSETS: Fetcher;
+  SGSSBOOKS_FIREBASE_ADMINSDK?: string;
+  FIREBASE_DATABASE_URL?: string;
+}
+
+interface ServiceAccount {
+  project_id?: string;
+  private_key: string;
+  client_email: string;
+  token_uri?: string;
+}
+
+const DEFAULT_RTDB_URL = 'https://sgssbooks-default-rtdb.firebaseio.com';
+const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
+
+const FALLBACK_CATALOG = [
+  {
+    id: 'the-distance-between-summers',
+    title: 'The Distance Between Summers',
+    author: 'Walusimbi Leon',
+    description:
+      'Across one transformative summer in Vienna and the mountain lakes of the Salzkammergut, American photographer Noah Bennett and lifelong friends Klara Weiss and Sophie Leitner discover what honesty and love ask across distance.',
+    language: 'en',
+    publisher: 'SGSS Editions',
+    year: '2026',
+    format: 'TXT',
+    coverUrl: '/books/the-distance-between-summers/cover.jpg',
+    coverAccent: '#9A3412',
+    manuscriptUrl: '/api/books/the-distance-between-summers/manuscript',
+    bookUrl: '/books/the-distance-between-summers/manuscript.txt',
+    isBuiltIn: true,
+    shelf: 'reading',
+    isFavorite: false,
+    progress: 0,
+    chapterCount: 27,
+    addedAt: '2026-12-05T00:00:00.000Z',
+  },
+];
+
+let cachedAccessToken: { token: string; expiresAt: number } | null = null;
+
+function base64UrlEncodeBytes(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlEncodeString(str: string): string {
+  return base64UrlEncodeBytes(new TextEncoder().encode(str));
+}
+
+function pemToArrayBuffer(pem: string): ArrayBuffer {
+  const b64 = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '')
+    .replace(/\s+/g, '');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+async function getFirebaseAdminAccessToken(rawSecret: string): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedAccessToken && cachedAccessToken.expiresAt > now + 60) {
+    return cachedAccessToken.token;
+  }
+
+  const sa = JSON.parse(rawSecret) as ServiceAccount;
+  if (!sa.client_email || !sa.private_key) {
+    throw new Error('Invalid Firebase Admin SDK secret');
+  }
+
+  const tokenUri = sa.token_uri || 'https://oauth2.googleapis.com/token';
+  const header = base64UrlEncodeString(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claimSet = base64UrlEncodeString(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope:
+        'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database',
+      aud: tokenUri,
+      exp: now + 3600,
+      iat: now,
+    })
+  );
+  const signingInput = `${header}.${claimSet}`;
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    pemToArrayBuffer(sa.private_key),
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const signatureBuffer = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    key,
+    new TextEncoder().encode(signingInput)
+  );
+  const signature = base64UrlEncodeBytes(new Uint8Array(signatureBuffer));
+  const assertion = `${signingInput}.${signature}`;
+
+  const resp = await fetch(tokenUri, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+  const data = (await resp.json()) as { access_token?: string; expires_in?: number; error?: string };
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error || 'Failed to obtain Firebase Admin access token');
+  }
+
+  cachedAccessToken = {
+    token: data.access_token,
+    expiresAt: now + (data.expires_in || 3600),
+  };
+  return data.access_token;
+}
+
+async function rtdbFetch(
+  env: Env,
+  dbPath: string,
+  init?: RequestInit
+): Promise<{ ok: boolean; status: number; data: unknown }> {
+  if (!env.SGSSBOOKS_FIREBASE_ADMINSDK) {
+    return { ok: false, status: 503, data: null };
+  }
+  const baseUrl = (env.FIREBASE_DATABASE_URL || DEFAULT_RTDB_URL).replace(/\/+$/, '');
+  const token = await getFirebaseAdminAccessToken(env.SGSSBOOKS_FIREBASE_ADMINSDK);
+  const sep = dbPath.includes('?') ? '&' : '?';
+  const url = `${baseUrl}${dbPath}${sep}access_token=${encodeURIComponent(token)}`;
+  const res = await fetch(url, init);
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data };
+}
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const pathname = url.pathname;
+
+    if (pathname === '/api/health') {
+      return jsonResponse({
+        status: 'ok',
+        app: 'YouBooks',
+        rtdbConfigured: Boolean(env.SGSSBOOKS_FIREBASE_ADMINSDK),
+      });
+    }
+
+    if (pathname === '/api/books' && request.method === 'GET') {
+      try {
+        if (env.SGSSBOOKS_FIREBASE_ADMINSDK) {
+          const catalogRes = await rtdbFetch(env, '/catalog.json');
+          if (catalogRes.ok && catalogRes.data && typeof catalogRes.data === 'object') {
+            const entries = Object.values(catalogRes.data as Record<string, any>).filter(Boolean);
+            if (entries.length > 0) {
+              return jsonResponse({ books: entries, source: 'rtdb' });
+            }
+          }
+          const booksRes = await rtdbFetch(env, '/books.json');
+          if (booksRes.ok && booksRes.data && typeof booksRes.data === 'object') {
+            const entries = Object.entries(booksRes.data as Record<string, any>)
+              .filter(([, val]) => val && typeof val === 'object')
+              .map(([id, val]) => {
+                const { manuscriptTxt: _omit, ...meta } = val;
+                return { id, ...meta };
+              });
+            if (entries.length > 0) {
+              return jsonResponse({ books: entries, source: 'rtdb' });
+            }
+          }
+        }
+      } catch (err) {
+        console.error('RTDB /api/books error:', err);
+      }
+      return jsonResponse({ books: FALLBACK_CATALOG, source: 'catalog-fallback' });
+    }
+
+    const manuscriptMatch = pathname.match(/^\/api\/books\/([^/]+)\/manuscript$/);
+    if (manuscriptMatch && request.method === 'GET') {
+      const bookId = decodeURIComponent(manuscriptMatch[1]);
+      if (!SAFE_ID_RE.test(bookId)) {
+        return jsonResponse({ error: 'Invalid book ID' }, 400);
+      }
+      const wantRaw = url.searchParams.get('raw') === '1';
+
+      try {
+        if (env.SGSSBOOKS_FIREBASE_ADMINSDK) {
+          const rtdbRes = await rtdbFetch(env, `/books/${bookId}/manuscriptTxt.json`);
+          if (rtdbRes.ok && typeof rtdbRes.data === 'string' && rtdbRes.data.length > 0) {
+            if (wantRaw) {
+              return new Response(rtdbRes.data, {
+                status: 200,
+                headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+              });
+            }
+            return jsonResponse({ bookId, manuscriptTxt: rtdbRes.data, source: 'rtdb' });
+          }
+        }
+      } catch (err) {
+        console.error('RTDB manuscript error:', err);
+      }
+
+      // Fallback to static bundled manuscript asset
+      const assetUrl = new URL(`/books/${bookId}/manuscript.txt`, url.origin);
+      const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString()));
+      if (assetRes.ok) {
+        const txt = await assetRes.text();
+        if (wantRaw) {
+          return new Response(txt, {
+            status: 200,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        }
+        return jsonResponse({ bookId, manuscriptTxt: txt, source: 'asset-fallback' });
+      }
+      return jsonResponse({ error: 'Manuscript not found' }, 404);
+    }
+
+    if (pathname === '/api/progress') {
+      if (request.method === 'GET') {
+        const readerId = url.searchParams.get('readerId') || '';
+        if (!SAFE_ID_RE.test(readerId)) {
+          return jsonResponse({ error: 'Valid readerId is required' }, 400);
+        }
+        try {
+          if (env.SGSSBOOKS_FIREBASE_ADMINSDK) {
+            const rtdbRes = await rtdbFetch(env, `/progress/${readerId}.json`);
+            if (rtdbRes.ok) {
+              return jsonResponse({
+                readerId,
+                progress: (rtdbRes.data as Record<string, any>) || {},
+                source: 'rtdb',
+              });
+            }
+          }
+        } catch (err) {
+          console.error('RTDB get progress error:', err);
+        }
+        return jsonResponse({ readerId, progress: {}, source: 'local-only' });
+      }
+
+      if (request.method === 'POST') {
+        try {
+          const body = (await request.json()) as Record<string, any>;
+          const readerId = typeof body.readerId === 'string' ? body.readerId.trim() : '';
+          const bookId = typeof body.bookId === 'string' ? body.bookId.trim() : '';
+          if (!SAFE_ID_RE.test(readerId) || !SAFE_ID_RE.test(bookId)) {
+            return jsonResponse({ error: 'Valid readerId and bookId are required' }, 400);
+          }
+
+          const rawProgress = Number(body.progress);
+          const safeProgress = Number.isFinite(rawProgress)
+            ? Math.min(1, Math.max(0, rawProgress))
+            : 0;
+          const record = {
+            bookId,
+            progress: safeProgress,
+            lastCfi: typeof body.lastCfi === 'string' ? body.lastCfi.slice(0, 500) : '',
+            currentChapter:
+              typeof body.currentChapter === 'string' ? body.currentChapter.slice(0, 200) : '',
+            shelf:
+              body.shelf === 'finished' || body.shelf === 'reading' || body.shelf === 'library'
+                ? body.shelf
+                : safeProgress >= 0.98
+                ? 'finished'
+                : 'reading',
+            lastReadAt: new Date().toISOString(),
+          };
+
+          if (env.SGSSBOOKS_FIREBASE_ADMINSDK) {
+            const rtdbRes = await rtdbFetch(env, `/progress/${readerId}/${bookId}.json`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(record),
+            });
+            if (!rtdbRes.ok) {
+              return jsonResponse({ error: 'Failed to persist reading progress to RTDB' }, 502);
+            }
+            return jsonResponse({ success: true, source: 'rtdb', record });
+          }
+
+          return jsonResponse({ success: true, source: 'local-only', record });
+        } catch {
+          return jsonResponse({ error: 'Invalid JSON body' }, 400);
+        }
+      }
+    }
+
+    return env.ASSETS.fetch(request);
+  },
+};

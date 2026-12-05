@@ -1,6 +1,5 @@
 import {
   BookBookmark,
-  BookFormat,
   BookHighlight,
   BookRecord,
   ReaderSettings,
@@ -11,11 +10,30 @@ const DB_NAME = 'youbooks_library_db';
 const DB_VERSION = 1;
 const STORE_FILES = 'book_files';
 
-const KEY_BOOKS = 'youbooks_books_v1';
+const KEY_BOOKS = 'youbooks_sgss_books_v2';
+const KEY_LEGACY_BOOKS = 'youbooks_books_v1';
 const KEY_HIGHLIGHTS = 'youbooks_highlights_v1';
 const KEY_BOOKMARKS = 'youbooks_bookmarks_v1';
 const KEY_SETTINGS = 'youbooks_reader_settings_v1';
 const KEY_UI_THEME = 'youbooks_ui_theme_v1';
+const KEY_READER_ID = 'youbooks_reader_id_v1';
+
+export function getOrCreateReaderId(): string {
+  try {
+    const existing = localStorage.getItem(KEY_READER_ID);
+    if (existing && /^[a-zA-Z0-9_-]{4,80}$/.test(existing)) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `rdr_${crypto.randomUUID().replace(/-/g, '')}`
+        : `rdr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(KEY_READER_ID, generated);
+    return generated;
+  } catch {
+    return 'rdr_default_session';
+  }
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -31,16 +49,6 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveBookBlob(bookId: string, blob: Blob): Promise<void> {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_FILES, 'readwrite');
-    tx.objectStore(STORE_FILES).put(blob, bookId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
 export async function getBookBlob(bookId: string): Promise<Blob | null> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -51,17 +59,11 @@ export async function getBookBlob(bookId: string): Promise<Blob | null> {
   });
 }
 
-export async function deleteBookBlob(bookId: string): Promise<void> {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_FILES, 'readwrite');
-    tx.objectStore(STORE_FILES).delete(bookId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
 export function loadBooks(): BookRecord[] {
+  try {
+    localStorage.removeItem(KEY_LEGACY_BOOKS);
+  } catch {}
+
   try {
     const raw = localStorage.getItem(KEY_BOOKS);
     if (!raw) {
@@ -73,19 +75,33 @@ export function loadBooks(): BookRecord[] {
       localStorage.setItem(KEY_BOOKS, JSON.stringify(STARTER_CATALOG));
       return STARTER_CATALOG;
     }
-    // Ensure starter catalog covers stay fresh
-    const byId = new Map(STARTER_CATALOG.map((b) => [b.id, b]));
-    return parsed.map((b) => {
-      const starter = byId.get(b.id);
-      if (starter) {
-        return {
-          ...b,
-          coverUrl: starter.coverUrl ?? b.coverUrl,
-          bookUrl: starter.bookUrl ?? b.bookUrl,
-        };
-      }
-      return b;
+
+    // Keep only authorized SGSS catalog titles and refresh metadata/covers
+    const starterById = new Map(STARTER_CATALOG.map((b) => [b.id, b]));
+    const existingById = new Map(parsed.map((b) => [b.id, b]));
+    const merged: BookRecord[] = STARTER_CATALOG.map((starter) => {
+      const saved = existingById.get(starter.id);
+      if (!saved) return starter;
+      return {
+        ...starter,
+        progress: typeof saved.progress === 'number' ? saved.progress : 0,
+        lastCfi: saved.lastCfi,
+        currentChapter: saved.currentChapter,
+        shelf: saved.shelf || starter.shelf,
+        isFavorite: Boolean(saved.isFavorite),
+        lastReadAt: saved.lastReadAt,
+      };
     });
+
+    // Preserve any additional RTDB-loaded SGSS books that came from server
+    for (const item of parsed) {
+      if (!starterById.has(item.id) && item.isBuiltIn && !item.id.startsWith('builtin_')) {
+        merged.push(item);
+      }
+    }
+
+    localStorage.setItem(KEY_BOOKS, JSON.stringify(merged));
+    return merged;
   } catch {
     return STARTER_CATALOG;
   }
@@ -99,10 +115,83 @@ export function saveBooks(books: BookRecord[]): void {
   }
 }
 
+export async function fetchRemoteCatalog(currentBooks: BookRecord[]): Promise<BookRecord[] | null> {
+  try {
+    const res = await fetch('/api/books');
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data?.books) || data.books.length === 0) return null;
+
+    const currentById = new Map(currentBooks.map((b) => [b.id, b]));
+    const starterById = new Map(STARTER_CATALOG.map((b) => [b.id, b]));
+    const merged: BookRecord[] = data.books.map((remote: BookRecord) => {
+      const local = currentById.get(remote.id);
+      const starter = starterById.get(remote.id);
+      return {
+        ...(starter || {}),
+        ...remote,
+        coverUrl: starter?.coverUrl || remote.coverUrl,
+        manuscriptUrl: remote.manuscriptUrl || `/api/books/${remote.id}/manuscript`,
+        isBuiltIn: true,
+        progress: Math.max(local?.progress || 0, remote.progress || 0),
+        lastCfi: local?.lastCfi || remote.lastCfi,
+        currentChapter: local?.currentChapter || remote.currentChapter,
+        shelf: local?.shelf || remote.shelf || 'reading',
+        isFavorite: local?.isFavorite ?? Boolean(remote.isFavorite),
+        lastReadAt: local?.lastReadAt || remote.lastReadAt,
+      };
+    });
+    saveBooks(merged);
+    return merged;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchRemoteProgress(
+  readerId: string
+): Promise<Record<string, Partial<BookRecord>> | null> {
+  try {
+    const res = await fetch(`/api/progress?readerId=${encodeURIComponent(readerId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.progress && typeof data.progress === 'object') {
+      return data.progress as Record<string, Partial<BookRecord>>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncRemoteProgress(
+  readerId: string,
+  bookId: string,
+  patch: Partial<Pick<BookRecord, 'progress' | 'lastCfi' | 'currentChapter' | 'shelf' | 'lastReadAt'>>
+): Promise<void> {
+  try {
+    await fetch('/api/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        readerId,
+        bookId,
+        progress: patch.progress ?? 0,
+        lastCfi: patch.lastCfi ?? '',
+        currentChapter: patch.currentChapter ?? '',
+        shelf: patch.shelf ?? 'reading',
+        lastReadAt: patch.lastReadAt ?? new Date().toISOString(),
+      }),
+      keepalive: true,
+    });
+  } catch {}
+}
+
 export function loadHighlights(): BookHighlight[] {
   try {
     const raw = localStorage.getItem(KEY_HIGHLIGHTS);
-    return raw ? (JSON.parse(raw) as BookHighlight[]) : [];
+    const parsed = raw ? (JSON.parse(raw) as BookHighlight[]) : [];
+    return parsed.filter((h) => !h.bookId.startsWith('builtin_'));
   } catch {
     return [];
   }
@@ -119,7 +208,8 @@ export function saveHighlights(items: BookHighlight[]): void {
 export function loadBookmarks(): BookBookmark[] {
   try {
     const raw = localStorage.getItem(KEY_BOOKMARKS);
-    return raw ? (JSON.parse(raw) as BookBookmark[]) : [];
+    const parsed = raw ? (JSON.parse(raw) as BookBookmark[]) : [];
+    return parsed.filter((b) => !b.bookId.startsWith('builtin_'));
   } catch {
     return [];
   }
@@ -154,7 +244,8 @@ export function saveReaderSettings(settings: ReaderSettings): void {
 export function loadUiTheme(): 'light' | 'dark' {
   try {
     const raw = localStorage.getItem(KEY_UI_THEME);
-    return raw === 'dark' ? 'dark' : 'light';
+    if (raw === 'dark' || raw === 'light') return raw;
+    return 'light';
   } catch {
     return 'light';
   }
@@ -164,159 +255,4 @@ export function saveUiTheme(theme: 'light' | 'dark'): void {
   try {
     localStorage.setItem(KEY_UI_THEME, theme);
   } catch {}
-}
-
-export function detectFormat(fileName: string): BookFormat {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith('.epub')) return 'EPUB';
-  if (lower.endsWith('.mobi')) return 'MOBI';
-  if (lower.endsWith('.azw3') || lower.endsWith('.kf8')) return 'AZW3';
-  if (lower.endsWith('.fb2') || lower.endsWith('.fb2.zip') || lower.endsWith('.fbz')) return 'FB2';
-  if (lower.endsWith('.cbz')) return 'CBZ';
-  if (lower.endsWith('.pdf')) return 'PDF';
-  if (lower.endsWith('.txt') || lower.endsWith('.md')) return 'TXT';
-  return 'EPUB';
-}
-
-function formatLanguageString(val: unknown): string {
-  if (!val) return '';
-  if (typeof val === 'string') return val;
-  if (typeof val === 'object') {
-    const keys = Object.keys(val as Record<string, string>);
-    if (keys.length > 0) return (val as Record<string, string>)[keys[0]] || '';
-  }
-  return '';
-}
-
-function formatAuthors(authorVal: unknown): string {
-  if (!authorVal) return 'Unknown Author';
-  if (typeof authorVal === 'string') return authorVal;
-  if (Array.isArray(authorVal)) {
-    const names = authorVal
-      .map((a) => (typeof a === 'string' ? a : formatLanguageString((a as { name?: unknown })?.name)))
-      .filter(Boolean);
-    return names.length ? names.join(', ') : 'Unknown Author';
-  }
-  if (typeof authorVal === 'object') {
-    return formatLanguageString((authorVal as { name?: unknown }).name) || 'Unknown Author';
-  }
-  return 'Unknown Author';
-}
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
-function wrapTextAsSimpleFb2(title: string, text: string): Blob {
-  const escapedTitle = title
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  const paragraphs = text
-    .split(/\r?\n\s*\r?\n/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => {
-      const safe = p
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/\r?\n/g, ' ');
-      return `<p>${safe}</p>`;
-    })
-    .join('\n');
-
-  const fb2 = `<?xml version="1.0" encoding="utf-8"?>
-<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
-  <description>
-    <title-info>
-      <author><first-name>Imported</first-name><last-name>Document</last-name></author>
-      <book-title>${escapedTitle}</book-title>
-      <lang>en</lang>
-    </title-info>
-  </description>
-  <body>
-    <section>
-      <title><p>${escapedTitle}</p></title>
-      ${paragraphs || '<p></p>'}
-    </section>
-  </body>
-</FictionBook>`;
-
-  return new File([fb2], `${title}.fb2`, { type: 'application/x-fictionbook+xml' });
-}
-
-const ACCENT_PALETTE = ['#9A3412', '#1E3A8A', '#14532D', '#78350F', '#5B2333', '#334155'];
-
-export async function importBookFile(file: File): Promise<BookRecord> {
-  const format = detectFormat(file.name);
-  const baseTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Untitled Book';
-
-  let processFile: File = file;
-  if (format === 'TXT') {
-    const rawText = await file.text();
-    processFile = wrapTextAsSimpleFb2(baseTitle, rawText) as File;
-  }
-
-  let title = baseTitle;
-  let author = 'Unknown Author';
-  let description = `Imported ${format} edition stored locally in your YouBooks library.`;
-  let publisher = '';
-  let language = 'en';
-  let chapterCount = 0;
-  let coverUrl: string | undefined;
-
-  try {
-    const { makeBook } = await import('../foliate-js/view.js');
-    const book: any = await makeBook(processFile);
-    if (book?.metadata) {
-      title = formatLanguageString(book.metadata.title) || baseTitle;
-      author = formatAuthors(book.metadata.author);
-      const desc = formatLanguageString(book.metadata.description);
-      if (desc) description = desc.replace(/<[^>]+>/g, '').trim().slice(0, 240);
-      publisher = formatLanguageString(book.metadata.publisher);
-      language = formatLanguageString(book.metadata.language) || 'en';
-    }
-    if (Array.isArray(book?.sections)) {
-      chapterCount = book.sections.length;
-    }
-    if (typeof book?.getCover === 'function') {
-      const coverBlob = await book.getCover();
-      if (coverBlob instanceof Blob && coverBlob.size > 0 && coverBlob.size < 2_500_000) {
-        coverUrl = await blobToDataUrl(coverBlob);
-      }
-    }
-    book?.destroy?.();
-  } catch (err) {
-    console.warn('Metadata parse fallback used for imported file:', err);
-  }
-
-  const id = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  await saveBookBlob(id, processFile);
-
-  const colorIdx = Math.abs(title.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % ACCENT_PALETTE.length;
-
-  return {
-    id,
-    title,
-    author,
-    description,
-    language,
-    publisher: publisher || undefined,
-    format,
-    coverUrl,
-    coverAccent: ACCENT_PALETTE[colorIdx],
-    isBuiltIn: false,
-    shelf: 'reading',
-    isFavorite: false,
-    progress: 0,
-    chapterCount: chapterCount || undefined,
-    fileSize: file.size,
-    addedAt: new Date().toISOString(),
-  };
 }

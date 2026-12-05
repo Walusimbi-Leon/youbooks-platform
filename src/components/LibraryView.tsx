@@ -6,11 +6,9 @@ import {
   Moon,
   Search,
   Sun,
-  Trash2,
-  Upload,
 } from 'lucide-react';
 import { BookRecord } from '../types/books';
-import { HERO_ATELIER_IMAGE } from '../data/catalog';
+import { HERO_BANNER_IMAGE } from '../data/catalog';
 import { BookCover } from './BookCover';
 
 export type ShelfFilter = 'all' | 'reading' | 'favorites' | 'finished';
@@ -23,8 +21,6 @@ interface LibraryViewProps {
   onToggleUiTheme: () => void;
   onOpenBook: (book: BookRecord) => void;
   onToggleFavorite: (bookId: string) => void;
-  onDeleteBook: (bookId: string) => void;
-  onOpenImport: () => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
@@ -34,8 +30,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onToggleUiTheme,
   onOpenBook,
   onToggleFavorite,
-  onDeleteBook,
-  onOpenImport,
 }) => {
   const [filter, setFilter] = useState<ShelfFilter>(initialFilter);
   const [searchQuery, setSearchQuery] = useState('');
@@ -100,25 +94,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         >
           <div className="lg:col-span-7 relative rounded-lg overflow-hidden border border-[#DFD7C5] dark:border-stone-800 min-h-[260px] lg:min-h-[340px]">
             <img
-              src={HERO_ATELIER_IMAGE}
-              alt="Sunlit reading table with an open hardcover book"
+              src={featuredBook.coverUrl || HERO_BANNER_IMAGE}
+              alt={`Editorial atmosphere for ${featuredBook.title}`}
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover lg:absolute lg:inset-0"
+              className="w-full h-full object-cover object-center lg:absolute lg:inset-0"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"
+              className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/15"
             />
             <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8 text-[#FBF9F5]">
               <p className="text-xs uppercase tracking-[0.16em] text-amber-200/90 font-sans">
-                Private Digital Reading Room
+                SGSS Editions · Web Reading Room
               </p>
               <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-medium tracking-tight text-balance">
-                A quiet place for long-form reading.
+                Stories crafted to linger across seasons.
               </h1>
               <p className="mt-2 text-sm text-stone-200 max-w-xl leading-relaxed">
-                Open EPUB, MOBI, AZW3, FB2, CBZ, or PDF editions directly in your browser with
-                calibrated typography, persistent margin notes, and instant local storage.
+                Read curated SGSS literary editions directly in your browser with calibrated
+                typography, synced reading progress, and persistent margin annotations.
               </p>
             </div>
           </div>
@@ -128,7 +122,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <div>
               <div className="flex items-center justify-between text-xs uppercase tracking-[0.14em] text-[#78716C] dark:text-stone-400">
                 <span>
-                  {featuredBook.progress > 0 ? 'Continue Reading' : 'Curated Spotlight'}
+                  {featuredBook.progress > 0 ? 'Continue Reading' : 'Featured SGSS Edition'}
                 </span>
                 <span className="font-mono tabular-nums">
                   {Math.round(featuredBook.progress * 100)}% read
@@ -147,11 +141,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     {featuredBook.author}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#78716C] dark:text-stone-400">
-                    <span>{featuredBook.format}</span>
+                    <span>{featuredBook.publisher || 'SGSS Editions'}</span>
                     {featuredBook.chapterCount ? (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{featuredBook.chapterCount} sections</span>
+                        <span className="tabular-nums">{featuredBook.chapterCount} chapters</span>
                       </>
                     ) : null}
                     {featuredBook.year ? (
@@ -170,7 +164,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             <div className="mt-6 pt-5 border-t border-[#E5DEC9] dark:border-stone-800 flex items-center justify-between gap-4">
               <div className="text-xs text-[#78716C] dark:text-stone-400 tabular-nums">
-                {stats.total} editions · {stats.active} in progress · {stats.completed} finished
+                {stats.total} {stats.total === 1 ? 'edition' : 'editions'} · {stats.active} in progress · {stats.completed} finished
               </div>
               <button
                 type="button"
@@ -189,7 +183,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {/* Workspace Filter & Utility Toolbar */}
       <section aria-label="Library controls" className="space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Segmented shelf filter tabs */}
           <div
             role="tablist"
             aria-label="Filter library shelf"
@@ -223,15 +216,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             })}
           </div>
 
-          {/* Search, sort, and appearance switch */}
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 sm:w-64 sm:flex-none">
+            <div className="relative flex-1 sm:w-64 min-w-[200px]">
               <Search className="w-4 h-4 text-[#78716C] dark:text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search title, author, format..."
+                placeholder="Search title or author..."
                 aria-label="Search books"
                 className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-[#F3EFE6] dark:bg-[#171A1F] border border-[#E5DEC9] dark:border-stone-800 text-[#1C1917] dark:text-[#EDEAE4] placeholder:text-[#78716C] dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-[#9A3412]"
               />
@@ -247,15 +239,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <option value="title">Sort: Title</option>
               <option value="progress">Sort: Progress</option>
             </select>
-
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-[#1C1917] text-[#FBF9F5] dark:bg-[#EDEAE4] dark:text-[#111215] hover:bg-[#9A3412] dark:hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Upload className="w-4 h-4" />
-              <span>Upload Book</span>
-            </button>
 
             <button
               type="button"
@@ -286,9 +269,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               No matching books found
             </h3>
             <p className="mt-1 text-sm text-[#78716C] dark:text-stone-400 max-w-md mx-auto">
-              Try clearing your shelf filter or upload your own EPUB, MOBI, AZW3, FB2, CBZ, or PDF edition.
+              Try clearing your shelf filter or search query to browse SGSS Editions.
             </p>
-            <div className="mt-5 flex items-center justify-center gap-3">
+            <div className="mt-5 flex items-center justify-center">
               <button
                 type="button"
                 onClick={() => {
@@ -298,14 +281,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 className="px-4 py-2 text-sm font-medium rounded-lg border border-[#D6CEBE] dark:border-stone-700 text-[#1C1917] dark:text-[#EDEAE4] hover:bg-[#EAE4D7] dark:hover:bg-stone-800 transition-colors cursor-pointer"
               >
                 Show All Books
-              </button>
-              <button
-                type="button"
-                onClick={onOpenImport}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#1C1917] text-[#FBF9F5] dark:bg-[#EDEAE4] dark:text-[#111215] cursor-pointer"
-              >
-                <Upload className="w-4 h-4" />
-                <span>Upload Book</span>
               </button>
             </div>
           </div>
@@ -324,7 +299,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       <BookCover book={book} />
                     </button>
 
-                    {/* Action overlay controls */}
                     <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                       <button
                         type="button"
@@ -334,24 +308,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       >
                         <Heart
                           className={`w-3.5 h-3.5 ${
-                            book.isFavorite ? 'fill-[#9A3412] text-[#9A3412] dark:fill-amber-400 dark:text-amber-400' : ''
+                            book.isFavorite
+                              ? 'fill-[#9A3412] text-[#9A3412] dark:fill-amber-400 dark:text-amber-400'
+                              : ''
                           }`}
                         />
                       </button>
-                      {!book.isBuiltIn && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteBook(book.id)}
-                          aria-label={`Delete ${book.title}`}
-                          className="p-1.5 rounded-md bg-[#FBF9F5]/90 dark:bg-stone-900/90 border border-[#E5DEC9] dark:border-stone-700 text-[#1C1917] dark:text-[#EDEAE4] hover:text-red-700 dark:hover:text-red-400 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                     </div>
                   </div>
 
-                  {/* Reading progress hairline */}
                   <div className="mt-3 h-0.5 w-full bg-[#E5DEC9] dark:bg-stone-800 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-[#9A3412] dark:bg-amber-500 transition-all"
@@ -368,11 +333,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       {book.title}
                     </h3>
                   </button>
+
                   <p className="mt-0.5 text-xs text-[#78716C] dark:text-stone-400 truncate">
                     {book.author}
                   </p>
+
                   <div className="mt-1 flex items-center gap-1.5 text-xs text-[#78716C] dark:text-stone-500 tabular-nums">
-                    <span>{book.format}</span>
+                    <span>{book.publisher || 'SGSS Editions'}</span>
                     <span aria-hidden="true">·</span>
                     <span>{pct > 0 ? `${pct}% read` : book.year || 'Unread'}</span>
                   </div>

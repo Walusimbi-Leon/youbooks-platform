@@ -27,6 +27,7 @@ import {
 } from '../types/books';
 import { READER_THEMES } from '../data/catalog';
 import { getBookBlob } from '../services/bookStorage';
+import { manuscriptToFb2File } from '../services/manuscriptFormatter';
 
 interface TocItem {
   label: string;
@@ -286,7 +287,51 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         viewRef.current = view;
 
         let source: File | string | undefined = book.bookUrl;
-        if (!book.isBuiltIn) {
+        if (book.manuscriptUrl || book.format === 'TXT' || book.bookUrl?.endsWith('.txt')) {
+          let manuscriptTxt = '';
+          if (book.manuscriptUrl) {
+            try {
+              const apiRes = await fetch(book.manuscriptUrl);
+              if (apiRes.ok) {
+                const ct = apiRes.headers.get('content-type') || '';
+                if (ct.includes('application/json')) {
+                  const data = await apiRes.json();
+                  if (typeof data?.manuscriptTxt === 'string') {
+                    manuscriptTxt = data.manuscriptTxt;
+                  }
+                } else {
+                  manuscriptTxt = await apiRes.text();
+                }
+              }
+            } catch {}
+          }
+          if (!manuscriptTxt && book.bookUrl) {
+            const fallbackRes = await fetch(book.bookUrl);
+            if (!fallbackRes.ok) {
+              throw new Error('Unable to load book manuscript.');
+            }
+            manuscriptTxt = await fallbackRes.text();
+          }
+          if (!manuscriptTxt) {
+            throw new Error('Book manuscript is currently unavailable.');
+          }
+          let coverBase64: string | null = null;
+          if (book.coverUrl) {
+            try {
+              const imgRes = await fetch(book.coverUrl);
+              if (imgRes.ok) {
+                const buf = await imgRes.arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                let binary = '';
+                for (let idx = 0; idx < bytes.length; idx++) {
+                  binary += String.fromCharCode(bytes[idx]);
+                }
+                coverBase64 = btoa(binary);
+              }
+            } catch {}
+          }
+          source = manuscriptToFb2File(manuscriptTxt, book, coverBase64);
+        } else if (!book.isBuiltIn) {
           const blob = await getBookBlob(book.id);
           if (!blob) {
             throw new Error('Book file not found in local IndexedDB storage.');

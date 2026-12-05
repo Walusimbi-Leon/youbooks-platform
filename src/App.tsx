@@ -1,10 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActiveTab, TopBar } from './components/TopBar';
 import { LibraryView } from './components/LibraryView';
 import { AnnotationsView } from './components/AnnotationsView';
 import { AboutEditionsView } from './components/AboutEditionsView';
-import { ImportModal } from './components/ImportModal';
-import { SupportModal } from './components/SupportModal';
 import { ReaderView } from './components/ReaderView';
 import {
   BookBookmark,
@@ -13,7 +11,9 @@ import {
   ReaderSettings,
 } from './types/books';
 import {
-  deleteBookBlob,
+  fetchRemoteCatalog,
+  fetchRemoteProgress,
+  getOrCreateReaderId,
   loadBookmarks,
   loadBooks,
   loadHighlights,
@@ -24,6 +24,7 @@ import {
   saveHighlights,
   saveReaderSettings,
   saveUiTheme,
+  syncRemoteProgress,
 } from './services/bookStorage';
 
 export default function App() {
@@ -34,13 +35,12 @@ export default function App() {
     loadReaderSettings()
   );
   const [uiTheme, setUiTheme] = useState<'light' | 'dark'>(() => loadUiTheme());
-
   const [activeTab, setActiveTab] = useState<ActiveTab>('library');
   const [activeBook, setActiveBook] = useState<{ book: BookRecord; targetCfi?: string } | null>(
     null
   );
-  const [isImportOpen, setIsImportOpen] = useState(false);
-  const [isSupportOpen, setIsSupportOpen] = useState(false);
+  const readerIdRef = useRef<string>(getOrCreateReaderId());
+  const progressTimerRef = useRef<number | null>(null);
 
   // Sync Tailwind .dark class on <html>
   useEffect(() => {
@@ -52,6 +52,47 @@ export default function App() {
     }
     saveUiTheme(uiTheme);
   }, [uiTheme]);
+
+  // Sync catalog and saved reading progress from server / Firebase RTDB on mount
+  useEffect(() => {
+    let active = true;
+    async function hydrateFromRemote() {
+      const remoteBooks = await fetchRemoteCatalog(loadBooks());
+      const remoteProgress = await fetchRemoteProgress(readerIdRef.current);
+      if (!active) return;
+
+      setBooks((prev) => {
+        const base = remoteBooks || prev;
+        if (!remoteProgress) return base;
+        const next = base.map((b) => {
+          const p = remoteProgress[b.id];
+          if (!p) return b;
+          const remoteTime = p.lastReadAt ? new Date(p.lastReadAt).getTime() : 0;
+          const localTime = b.lastReadAt ? new Date(b.lastReadAt).getTime() : 0;
+          if (remoteTime >= localTime || (p.progress || 0) > b.progress) {
+            return {
+              ...b,
+              progress: typeof p.progress === 'number' ? p.progress : b.progress,
+              lastCfi: p.lastCfi || b.lastCfi,
+              currentChapter: p.currentChapter || b.currentChapter,
+              shelf: p.shelf || b.shelf,
+              lastReadAt: p.lastReadAt || b.lastReadAt,
+            };
+          }
+          return b;
+        });
+        saveBooks(next);
+        return next;
+      });
+    }
+    hydrateFromRemote();
+    return () => {
+      active = false;
+      if (progressTimerRef.current) {
+        window.clearTimeout(progressTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleToggleUiTheme = () => {
     setUiTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -68,6 +109,13 @@ export default function App() {
       saveBooks(next);
       return next;
     });
+
+    if (progressTimerRef.current) {
+      window.clearTimeout(progressTimerRef.current);
+    }
+    progressTimerRef.current = window.setTimeout(() => {
+      syncRemoteProgress(readerIdRef.current, bookId, patch);
+    }, 900);
   };
 
   const handleToggleFavorite = (bookId: string) => {
@@ -78,36 +126,6 @@ export default function App() {
       saveBooks(next);
       return next;
     });
-  };
-
-  const handleDeleteBook = async (bookId: string) => {
-    await deleteBookBlob(bookId).catch(() => {});
-    setBooks((prev) => {
-      const next = prev.filter((b) => b.id !== bookId);
-      saveBooks(next);
-      return next;
-    });
-    setHighlights((prev) => {
-      const next = prev.filter((h) => h.bookId !== bookId);
-      saveHighlights(next);
-      return next;
-    });
-    setBookmarks((prev) => {
-      const next = prev.filter((bm) => bm.bookId !== bookId);
-      saveBookmarks(next);
-      return next;
-    });
-  };
-
-  const handleImportedBook = (newBook: BookRecord, openImmediately: boolean) => {
-    setBooks((prev) => {
-      const next = [newBook, ...prev];
-      saveBooks(next);
-      return next;
-    });
-    if (openImmediately) {
-      setActiveBook({ book: newBook });
-    }
   };
 
   const handleAddHighlight = (item: BookHighlight) => {
@@ -161,9 +179,10 @@ export default function App() {
   };
 
   if (activeBook) {
+    const latestBook = books.find((b) => b.id === activeBook.book.id) || activeBook.book;
     return (
       <ReaderView
-        book={activeBook.book}
+        book={latestBook}
         initialTarget={activeBook.targetCfi}
         settings={readerSettings}
         highlights={highlights}
@@ -185,7 +204,6 @@ export default function App() {
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        onOpenSupport={() => setIsSupportOpen(true)}
       />
 
       <div className="flex-1">
@@ -197,8 +215,6 @@ export default function App() {
             onToggleUiTheme={handleToggleUiTheme}
             onOpenBook={(book) => setActiveBook({ book })}
             onToggleFavorite={handleToggleFavorite}
-            onDeleteBook={handleDeleteBook}
-            onOpenImport={() => setIsImportOpen(true)}
           />
         )}
 
@@ -215,7 +231,6 @@ export default function App() {
 
         {activeTab === 'about' && (
           <AboutEditionsView
-            onOpenImport={() => setIsImportOpen(true)}
             onGoToLibrary={() => setActiveTab('library')}
           />
         )}
@@ -223,21 +238,10 @@ export default function App() {
 
       <footer className="border-t border-[#E5DEC9] dark:border-stone-800 py-6 px-6 mt-12">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#78716C] dark:text-stone-400">
-          <span>YouBooks · Open Web Book Reading Platform</span>
-          <span>Powered by Foliate-js & Project Gutenberg Public Domain Editions</span>
+          <span>YouBooks · SGSS Web Reading Platform</span>
+          <span>Powered by Foliate-js &amp; SGSS Editions</span>
         </div>
       </footer>
-
-      <ImportModal
-        isOpen={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
-        onImported={handleImportedBook}
-      />
-
-      <SupportModal
-        isOpen={isSupportOpen}
-        onClose={() => setIsSupportOpen(false)}
-      />
     </div>
   );
 }

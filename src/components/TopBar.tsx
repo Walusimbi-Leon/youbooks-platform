@@ -6,13 +6,11 @@ export type ActiveTab = 'library' | 'reading' | 'annotations' | 'about';
 interface TopBarProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
-  onOpenSupport: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
   onSelectTab,
-  onOpenSupport,
 }) => {
   const navItems: { id: ActiveTab; label: string }[] = [
     { id: 'library', label: 'Library' },
@@ -24,7 +22,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="sticky top-0 z-30 border-b border-[#E5DEC9] dark:border-stone-800 bg-[#FBF9F5]/95 dark:bg-[#111215]/95 backdrop-blur-sm">
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single text element wordmark */}
+        {/* Zone 1: Wordmark */}
         <button
           type="button"
           onClick={() => onSelectTab('library')}
@@ -60,10 +58,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: Support Developer 3D Widget */}
-        <div
-          className="w-[144px] h-[58px] shrink-0 cursor-pointer"
-          title="Support Developer"
+        {/* Zone 3: Direct Support Developer 3D Widget link */}
+        <a
+          href="https://donate-to-sgss.pages.dev/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Support Developer — Donate to SGSS"
+          title="Donate to SGSS"
+          className="block w-[144px] h-[58px] shrink-0 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A3412]"
         >
           <SupportDeveloper3DWidget
             motionMode="auto"
@@ -74,9 +76,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             enableOrbit={false}
             enableSoundFeedback={true}
             masterVolume={60}
-            onClick={onOpenSupport}
           />
-        </div>
+        </a>
       </div>
 
       {/* Compact mobile nav bar */}

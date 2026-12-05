@@ -1,6 +1,6 @@
 export type BookFormat = 'EPUB' | 'MOBI' | 'AZW3' | 'FB2' | 'CBZ' | 'PDF' | 'TXT';
 
-export type BookShelf = 'reading' | 'library' | 'finished';
+export type BookShelf = 'library' | 'reading' | 'finished';
 
 export type ReaderThemeId = 'paper' | 'crisp' | 'sepia' | 'dusk' | 'obsidian';
 
@@ -13,13 +13,14 @@ export interface BookRecord {
   title: string;
   author: string;
   description: string;
-  language?: string;
+  language: string;
   publisher?: string;
   year?: string;
   format: BookFormat;
   coverUrl?: string;
   coverAccent?: string;
   bookUrl?: string;
+  manuscriptUrl?: string;
   isBuiltIn: boolean;
   shelf: BookShelf;
   isFavorite: boolean;
