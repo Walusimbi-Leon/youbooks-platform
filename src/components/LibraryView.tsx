@@ -250,6 +250,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             <button
               type="button"
+              onClick={onOpenImport}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-[#1C1917] text-[#FBF9F5] dark:bg-[#EDEAE4] dark:text-[#111215] hover:bg-[#9A3412] dark:hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Upload Book</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleUiTheme}
               aria-label={uiTheme === 'dark' ? 'Switch to paper light mode' : 'Switch to dark mode'}
               className="inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg bg-[#F3EFE6] dark:bg-[#171A1F] border border-[#E5DEC9] dark:border-stone-800 text-[#1C1917] dark:text-[#EDEAE4] hover:border-[#9A3412] transition-colors whitespace-nowrap shrink-0 cursor-pointer"

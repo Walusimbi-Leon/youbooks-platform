@@ -1,18 +1,18 @@
 import React from 'react';
-import { Upload } from 'lucide-react';
+import { SupportDeveloper3DWidget } from '../support-developer-3d-widget/SupportDeveloper3DWidget';
 
 export type ActiveTab = 'library' | 'reading' | 'annotations' | 'about';
 
 interface TopBarProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
-  onOpenImport: () => void;
+  onOpenSupport: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
   onSelectTab,
-  onOpenImport,
+  onOpenSupport,
 }) => {
   const navItems: { id: ActiveTab; label: string }[] = [
     { id: 'library', label: 'Library' },
@@ -60,16 +60,22 @@ export const TopBar: React.FC<TopBarProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: Single primary action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#1C1917] text-[#FBF9F5] dark:bg-[#EDEAE4] dark:text-[#111215] hover:bg-[#9A3412] dark:hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A3412]"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Upload Book</span>
-          </button>
+        {/* Zone 3: Support Developer 3D Widget */}
+        <div
+          className="w-[144px] h-[58px] shrink-0 cursor-pointer"
+          title="Support Developer"
+        >
+          <SupportDeveloper3DWidget
+            motionMode="auto"
+            speed={1.0}
+            intensity={1.0}
+            background="transparent"
+            showStudioFloor={false}
+            enableOrbit={false}
+            enableSoundFeedback={true}
+            masterVolume={60}
+            onClick={onOpenSupport}
+          />
         </div>
       </div>
 

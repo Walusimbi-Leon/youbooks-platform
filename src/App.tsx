@@ -4,6 +4,7 @@ import { LibraryView } from './components/LibraryView';
 import { AnnotationsView } from './components/AnnotationsView';
 import { AboutEditionsView } from './components/AboutEditionsView';
 import { ImportModal } from './components/ImportModal';
+import { SupportModal } from './components/SupportModal';
 import { ReaderView } from './components/ReaderView';
 import {
   BookBookmark,
@@ -39,6 +40,7 @@ export default function App() {
     null
   );
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
 
   // Sync Tailwind .dark class on <html>
   useEffect(() => {
@@ -183,7 +185,7 @@ export default function App() {
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        onOpenImport={() => setIsImportOpen(true)}
+        onOpenSupport={() => setIsSupportOpen(true)}
       />
 
       <div className="flex-1">
@@ -230,6 +232,11 @@ export default function App() {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         onImported={handleImportedBook}
+      />
+
+      <SupportModal
+        isOpen={isSupportOpen}
+        onClose={() => setIsSupportOpen(false)}
       />
     </div>
   );

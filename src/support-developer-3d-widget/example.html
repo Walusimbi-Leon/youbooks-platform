@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SUPPORT DEVELOPER 3D — Multi-Motion Example</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #d7dce3;
+        color: #0f172a;
+        display: grid;
+        grid-template-rows: 1fr auto;
+        height: 100vh;
+      }
+      #support-mount {
+        width: 100%;
+        height: 100%;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 14px 20px;
+        background: #111827;
+        color: #f8fafc;
+        font-size: 13px;
+      }
+      button {
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: #1f2937;
+        color: #f8fafc;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #374151;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: 8px;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="support-mount"></div>
+    <div class="bar">
+      <button data-mode="wave">Wave</button>
+      <button data-mode="heartbeat">Heartbeat</button>
+      <button data-mode="hover">Hover</button>
+      <button data-mode="ripple">Auto Ripple</button>
+      <button data-mode="bounce">Bounce</button>
+      <button data-mode="shimmer">Shimmer</button>
+      <button data-mode="tilt">Tilt</button>
+      <button data-mode="auto">Auto Cycle</button>
+      <button id="btn-pulse">Click Ripple</button>
+      <label>
+        Speed
+        <input id="speed" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
+      </label>
+      <label>
+        Intensity
+        <input id="intensity" type="range" min="0.3" max="2.0" step="0.1" value="1.0" />
+      </label>
+    </div>
+
+    <script type="module">
+      import { createSupportDeveloper3DWidget } from './support-developer-3d.js';
+
+      const widget = createSupportDeveloper3DWidget(document.getElementById('support-mount'), {
+        motionMode: 'wave',
+        speed: 1.0,
+        intensity: 1.0,
+        onClick: (ev) => {
+          console.log('Support Developer clicked! Letter:', ev.char, 'Mode:', ev.motionMode);
+        },
+      });
+
+      document.querySelectorAll('button[data-mode]').forEach((btn) => {
+        btn.onclick = () => widget.setMotionMode(btn.dataset.mode);
+      });
+      document.getElementById('btn-pulse').onclick = () => widget.pulse(3);
+      document.getElementById('speed').oninput = (e) => widget.setSpeed(Number(e.target.value));
+      document.getElementById('intensity').oninput = (e) =>
+        widget.setIntensity(Number(e.target.value));
+    </script>
+  </body>
+</html>
