@@ -10,13 +10,19 @@ function escapeXml(str: string): string {
 }
 
 function formatInlineRuns(raw: string): string {
-  // Convert *italic* spans into FB2 <emphasis>...</emphasis> safely
-  const parts = raw.split(/(\*[^*\n]{1,320}\*)/g);
+  // Handle ***bold-italic***, **bold**, and *italic* spans safely without crossing newlines
+  const tokenRe = /(\*{3}[^*\n]{1,500}\*{3}|\*{2}[^*\n]{1,500}\*{2}|\*[^*\n]{1,500}\*)/g;
+  const parts = raw.split(tokenRe);
   return parts
     .map((part) => {
+      if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
+        return `<strong><emphasis>${escapeXml(part.slice(3, -3))}</emphasis></strong>`;
+      }
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return `<strong>${escapeXml(part.slice(2, -2))}</strong>`;
+      }
       if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-        const inner = part.slice(1, -1);
-        return `<emphasis>${escapeXml(inner)}</emphasis>`;
+        return `<emphasis>${escapeXml(part.slice(1, -1))}</emphasis>`;
       }
       return escapeXml(part);
     })
@@ -36,11 +42,17 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
   const sections: ParsedSection[] = [];
   let current: ParsedSection | null = null;
   let inContentsBlock = false;
-  let inAuthorsNote = false;
-  let inSettingNote = false;
 
   const pushCurrent = () => {
-    if (current && (current.paragraphs.length > 0 || current.subtitle || current.title)) {
+    if (!current) return;
+    // Trim leading/trailing scene breaks so chapter edges stay crisp
+    while (current.paragraphs[0] === '__SCENE_BREAK__') {
+      current.paragraphs.shift();
+    }
+    while (current.paragraphs[current.paragraphs.length - 1] === '__SCENE_BREAK__') {
+      current.paragraphs.pop();
+    }
+    if (current.paragraphs.length > 0 || current.subtitle || current.title) {
       sections.push(current);
     }
   };
@@ -51,21 +63,22 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
     if (!trimmed) continue;
     if (trimmed === 'END OF MANUSCRIPT') continue;
 
-    // Skip top raw title/byline lines (rendered in title section)
-    if (
-      i < 6 &&
-      (trimmed.toUpperCase() === book.title.toUpperCase() ||
-        trimmed === 'A Novel' ||
-        trimmed.toLowerCase().startsWith('by '))
-    ) {
-      continue;
+    // Skip top raw title/byline/edition lines (rendered in title section)
+    if (i < 8) {
+      const cleanTop = trimmed.replace(/^#{1,6}\s*/, '').trim();
+      if (
+        cleanTop.toUpperCase() === book.title.toUpperCase() ||
+        cleanTop === 'A Novel' ||
+        cleanTop === 'Expanded Edition' ||
+        cleanTop.toLowerCase().startsWith('by ')
+      ) {
+        continue;
+      }
     }
 
-    if (trimmed === "AUTHOR'S NOTE") {
+    if (trimmed === "AUTHOR'S NOTE" || /^#{1,3}\s+Author's Note$/i.test(trimmed)) {
       pushCurrent();
       inContentsBlock = false;
-      inAuthorsNote = true;
-      inSettingNote = false;
       current = {
         title: "Author's Note",
         subtitle: `${book.title} · ${book.author}`,
@@ -74,17 +87,14 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
-    if (trimmed === 'CONTENTS') {
+    if (trimmed === 'CONTENTS' || /^#{1,3}\s+Contents$/i.test(trimmed)) {
       inContentsBlock = true;
-      inAuthorsNote = false;
       continue;
     }
 
     if (trimmed === 'SETTING AND STORY DESIGN') {
       pushCurrent();
       inContentsBlock = false;
-      inAuthorsNote = false;
-      inSettingNote = true;
       current = {
         title: 'Setting & Story Design',
         paragraphs: [],
@@ -92,12 +102,24 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
+    // Markdown Part heading: ## Part I: The Quantum Punchline
+    const mdPartMatch = trimmed.match(/^#{1,3}\s+Part\s+([IVXLC]+)\s*[:—–-]\s*(.+)$/i);
+    if (mdPartMatch) {
+      pushCurrent();
+      inContentsBlock = false;
+      current = {
+        title: `Part ${mdPartMatch[1].toUpperCase()} — ${mdPartMatch[2].trim()}`,
+        subtitle: `PART ${mdPartMatch[1].toUpperCase()}`,
+        paragraphs: [],
+      };
+      continue;
+    }
+
+    // Plain-text Part heading: PART I — THE CITY OF ALMOST
     const partMatch = trimmed.match(/^PART\s+([IVXLC]+)\s*[—–-]\s*(.+)$/);
     if (partMatch) {
       pushCurrent();
       inContentsBlock = false;
-      inAuthorsNote = false;
-      inSettingNote = false;
       current = {
         title: `Part ${partMatch[1]} — ${partMatch[2]}`,
         subtitle: `PART ${partMatch[1]}`,
@@ -106,12 +128,24 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
+    // Markdown Chapter heading: ### Chapter 1: The Quantum Coffee Break
+    const mdChapMatch = trimmed.match(/^#{1,4}\s+Chapter\s+(\d+)\s*[:—–-]\s*(.+)$/i);
+    if (mdChapMatch) {
+      pushCurrent();
+      inContentsBlock = false;
+      current = {
+        title: `${mdChapMatch[1]}. ${mdChapMatch[2].trim()}`,
+        subtitle: `Chapter ${mdChapMatch[1]}`,
+        paragraphs: [],
+      };
+      continue;
+    }
+
+    // Plain-text Chapter heading: CHAPTER 1 (next line has title)
     const chapMatch = trimmed.match(/^CHAPTER\s+(\d+)$/);
     if (chapMatch) {
       pushCurrent();
       inContentsBlock = false;
-      inAuthorsNote = false;
-      inSettingNote = false;
       let chapSub = '';
       if (i + 1 < lines.length) {
         const nextLine = lines[i + 1].trim();
@@ -128,11 +162,23 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
+    // Epilogue headings (plain or markdown)
+    const mdEpMatch = trimmed.match(/^#{1,4}\s+Epilogue(?:\s*[:—–-]\s*(.+))?$/i);
+    if (mdEpMatch) {
+      pushCurrent();
+      inContentsBlock = false;
+      const sub = mdEpMatch[1]?.trim();
+      current = {
+        title: sub ? `Epilogue — ${sub}` : 'Epilogue',
+        subtitle: 'EPILOGUE',
+        paragraphs: [],
+      };
+      continue;
+    }
+
     if (trimmed === 'EPILOGUE') {
       pushCurrent();
       inContentsBlock = false;
-      inAuthorsNote = false;
-      inSettingNote = false;
       let epSub = '';
       if (i + 1 < lines.length && lines[i + 1].trim()) {
         epSub = lines[i + 1].trim();
@@ -150,6 +196,18 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
+    if (trimmed === '---' || trimmed === '***' || trimmed === '* * *') {
+      // Only add a scene break if we already have prose in the current section
+      if (
+        current &&
+        current.paragraphs.length > 0 &&
+        current.paragraphs[current.paragraphs.length - 1] !== '__SCENE_BREAK__'
+      ) {
+        current.paragraphs.push('__SCENE_BREAK__');
+      }
+      continue;
+    }
+
     if (!current) {
       current = {
         title: book.title,
@@ -158,23 +216,11 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       };
     }
 
-    if (trimmed === '---' || trimmed === '***' || trimmed === '* * *') {
-      current.paragraphs.push('__SCENE_BREAK__');
-      continue;
-    }
-
-    // Also keep any author's note / setting blocks concise
-    if (inAuthorsNote || inSettingNote) {
-      current.paragraphs.push(trimmed);
-      continue;
-    }
-
     current.paragraphs.push(trimmed);
   }
 
   pushCurrent();
 
-  // Fallback for generic .txt manuscripts without CHAPTER/PART headers
   if (sections.length === 0) {
     const fallbackParas = normalized
       .split(/\n\s*\n/)
@@ -226,7 +272,7 @@ export function manuscriptToFb2File(
 
   const titlePageXml = `<section>
       <title><p>${escapeXml(book.title)}</p></title>
-      <subtitle>A Novel · By ${escapeXml(book.author)}</subtitle>
+      <subtitle>By ${escapeXml(book.author)}</subtitle>
       <empty-line/>
       ${coverBase64 ? '<image l:href="#cover.jpg"/>' : ''}
       <empty-line/>

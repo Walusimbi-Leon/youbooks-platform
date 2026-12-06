@@ -20,6 +20,27 @@ const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
 
 const FALLBACK_CATALOG = [
   {
+    id: 'the-joke-of-gods',
+    title: 'The Joke of Gods',
+    author: 'Walusimbi Leon',
+    description:
+      'Expanded Edition. At 3:47 AM, quantum physicist Barnaby Kettleworth and anthropologist Dr. Isabella Rossi stumble across cosmic equations suggesting reality itself runs on humor, duct tape, and divine punchlines.',
+    language: 'en',
+    publisher: 'SGSS Editions',
+    year: '2026',
+    format: 'TXT',
+    coverUrl: '/books/the-joke-of-gods/cover.jpg',
+    coverAccent: '#1E3A8A',
+    manuscriptUrl: '/api/books/the-joke-of-gods/manuscript',
+    bookUrl: '/books/the-joke-of-gods/manuscript.txt',
+    isBuiltIn: true,
+    shelf: 'reading',
+    isFavorite: false,
+    progress: 0,
+    chapterCount: 15,
+    addedAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
     id: 'the-distance-between-summers',
     title: 'The Distance Between Summers',
     author: 'Walusimbi Leon',
