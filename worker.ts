@@ -394,6 +394,15 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+    const assetRes = await env.ASSETS.fetch(request);
+    if (
+      assetRes.status === 404 &&
+      request.method === 'GET' &&
+      !pathname.startsWith('/api/') &&
+      !pathname.split('/').pop()?.includes('.')
+    ) {
+      return env.ASSETS.fetch(new Request(new URL('/index.html', url.origin).toString()));
+    }
+    return assetRes;
   },
 };
