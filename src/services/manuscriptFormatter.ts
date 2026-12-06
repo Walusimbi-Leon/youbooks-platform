@@ -11,7 +11,7 @@ function escapeXml(str: string): string {
 
 function formatInlineRuns(raw: string): string {
   // Handle ***bold-italic***, **bold**, and *italic* spans safely without crossing newlines
-  const tokenRe = /(\*{3}[^*\n]{1,500}\*{3}|\*{2}[^*\n]{1,500}\*{2}|\*[^*\n]{1,500}\*)/g;
+  const tokenRe = /(\*{3}[^*\n]{1,500}\*{3}|\*{2}[^*\n]{1,500}\*{2}|\*[^*\n]{1,500}\*|`[^`\n]{1,300}`)/g;
   const parts = raw.split(tokenRe);
   return parts
     .map((part) => {
@@ -23,6 +23,9 @@ function formatInlineRuns(raw: string): string {
       }
       if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
         return `<emphasis>${escapeXml(part.slice(1, -1))}</emphasis>`;
+      }
+      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+        return `<code>${escapeXml(part.slice(1, -1))}</code>`;
       }
       return escapeXml(part);
     })
@@ -115,6 +118,20 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
+    // Plain-text Title Case Part heading: Part I: The Spark (ignore inside CONTENTS)
+    if (!inContentsBlock) {
+      const plainTitlePartMatch = trimmed.match(/^Part\s+([IVXLC]+)\s*[:—–-]\s*(.+)$/);
+      if (plainTitlePartMatch) {
+        pushCurrent();
+        current = {
+          title: `Part ${plainTitlePartMatch[1]} — ${plainTitlePartMatch[2].trim()}`,
+          subtitle: `PART ${plainTitlePartMatch[1]}`,
+          paragraphs: [],
+        };
+        continue;
+      }
+    }
+
     // Plain-text Part heading: PART I — THE CITY OF ALMOST
     const partMatch = trimmed.match(/^PART\s+([IVXLC]+)\s*[—–-]\s*(.+)$/);
     if (partMatch) {
@@ -139,6 +156,20 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
         paragraphs: [],
       };
       continue;
+    }
+
+    // Plain-text Title Case Chapter heading: Chapter 1: The Logic of the Spiral (ignore inside CONTENTS)
+    if (!inContentsBlock) {
+      const plainTitleChapMatch = trimmed.match(/^Chapter\s+(\d+)\s*[:—–-]\s*(.+)$/);
+      if (plainTitleChapMatch) {
+        pushCurrent();
+        current = {
+          title: `${plainTitleChapMatch[1]}. ${plainTitleChapMatch[2].trim()}`,
+          subtitle: `Chapter ${plainTitleChapMatch[1]}`,
+          paragraphs: [],
+        };
+        continue;
+      }
     }
 
     // Plain-text Chapter heading: CHAPTER 1 (next line has title)

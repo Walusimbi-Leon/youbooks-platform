@@ -78,6 +78,26 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
 
 export const STARTER_CATALOG: BookRecord[] = [
   {
+    id: 'the-hands-on',
+    title: 'The Hands On',
+    author: 'Walusimbi Leon',
+    description:
+      'Expanded Edition. Seventeen-year-old Mumbai coder Aarav Sharma uncovers a hidden clearing-lattice flaw inside Innovate Synergies, pulling him, his sister Priya, and whistleblowers into a high-stakes code war between shadow finance and civic-interest engineering.',
+    language: 'en',
+    publisher: 'SGSS Editions',
+    year: '2026',
+    format: 'TXT',
+    coverUrl: '/api/books/the-hands-on/cover',
+    coverAccent: '#1E293B',
+    manuscriptUrl: '/api/books/the-hands-on/manuscript',
+    isBuiltIn: true,
+    shelf: 'reading',
+    isFavorite: false,
+    progress: 0,
+    chapterCount: 20,
+    addedAt: '2026-12-06T12:00:00.000Z',
+  },
+  {
     id: 'the-joke-of-gods',
     title: 'The Joke of Gods',
     author: 'Walusimbi Leon',
