@@ -4,6 +4,8 @@ import { LibraryView } from './components/LibraryView';
 import { AnnotationsView } from './components/AnnotationsView';
 import { AboutEditionsView } from './components/AboutEditionsView';
 import { ReaderView } from './components/ReaderView';
+import { BookCover } from './components/BookCover';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import {
   BookBookmark,
   BookHighlight,
@@ -275,6 +277,63 @@ export default function App() {
 
   if (activeBook) {
     const latestBook = books.find((b) => b.id === activeBook.book.id) || activeBook.book;
+    if (latestBook.amazonUrl) {
+      return (
+        <div className="min-h-screen flex flex-col bg-[#FBF9F5] dark:bg-[#111215] text-[#1C1917] dark:text-[#EDEAE4] transition-colors">
+          <TopBar activeTab={activeTab} onSelectTab={(tab) => { handleCloseBook(); setActiveTab(tab); }} />
+          <main className="flex-1 max-w-4xl mx-auto w-full px-6 py-10 sm:py-14">
+            <button
+              type="button"
+              onClick={handleCloseBook}
+              className="inline-flex items-center gap-2 text-sm text-[#78716C] dark:text-stone-400 hover:text-[#1C1917] dark:hover:text-[#EDEAE4] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to Library</span>
+            </button>
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-start bg-[#F3EFE6] dark:bg-[#171A1F] border border-[#E5DEC9] dark:border-stone-800 rounded-lg p-6 sm:p-8">
+              <div className="md:col-span-5 max-w-[260px] w-full mx-auto md:mx-0">
+                <a
+                  href={latestBook.amazonUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Buy ${latestBook.title} from Amazon`}
+                  className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A3412]"
+                >
+                  <BookCover book={latestBook} />
+                </a>
+              </div>
+              <div className="md:col-span-7 flex flex-col justify-between space-y-5">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.14em] text-[#78716C] dark:text-stone-400">
+                    Amazon Edition · {latestBook.publisher || 'SGSS Editions'}
+                  </p>
+                  <h1 className="mt-2 font-serif text-2xl sm:text-3xl font-medium text-[#1C1917] dark:text-[#EDEAE4] leading-snug text-balance">
+                    {latestBook.title}
+                  </h1>
+                  <p className="mt-1 text-sm text-[#78716C] dark:text-stone-400">
+                    By {latestBook.author}
+                  </p>
+                  <p className="mt-4 text-sm text-[#44403C] dark:text-stone-300 leading-relaxed">
+                    {latestBook.description}
+                  </p>
+                </div>
+                <div className="pt-4 border-t border-[#E5DEC9] dark:border-stone-800 flex flex-wrap items-center gap-4">
+                  <a
+                    href={latestBook.amazonUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-[#9A3412] text-[#FBF9F5] hover:bg-[#7C2D12] dark:bg-amber-600 dark:hover:bg-amber-500 transition-colors cursor-pointer"
+                  >
+                    <span>Buy this book from Amazon</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
     return (
       <ReaderView
         book={latestBook}

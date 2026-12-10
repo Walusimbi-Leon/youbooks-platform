@@ -20,6 +20,26 @@ const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
 
 const FALLBACK_CATALOG = [
   {
+    id: 'the-life-of-jeffrey-preston-bezos',
+    title: 'The Life of Jeffrey Preston Bezos',
+    author: 'Walusimbi Leon',
+    description:
+      'First Edition. An independent biography tracing Jeffrey Preston Bezos from early technical curiosity and Miami Palmetto through Wall Street, the founding of Amazon, Prime, AWS, and Blue Origin.',
+    language: 'en',
+    publisher: 'SGSS Editions',
+    year: '2026',
+    format: 'TXT',
+    coverUrl: '/api/books/the-life-of-jeffrey-preston-bezos/cover',
+    coverAccent: '#0F172A',
+    amazonUrl: 'https://www.amazon.com/dp/B0HV516HSG',
+    isBuiltIn: true,
+    shelf: 'library',
+    isFavorite: false,
+    progress: 0,
+    chapterCount: 24,
+    addedAt: '2026-12-10T00:00:00.000Z',
+  },
+  {
     id: 'the-hands-on',
     title: 'The Hands On',
     author: 'Walusimbi Leon',
@@ -290,9 +310,17 @@ export default {
         return jsonResponse({ error: 'Invalid book ID' }, 400);
       }
       const wantRaw = url.searchParams.get('raw') === '1';
+      const fallbackBook = FALLBACK_CATALOG.find((b) => b.id === bookId) as { amazonUrl?: string } | undefined;
+      if (fallbackBook?.amazonUrl) {
+        return jsonResponse({ error: 'Available on Amazon', amazonUrl: fallbackBook.amazonUrl }, 403);
+      }
 
       try {
         if (env.SGSSBOOKS_FIREBASE_ADMINSDK) {
+          const amazonCheck = await rtdbFetch(env, `/catalog/${bookId}/amazonUrl.json`);
+          if (amazonCheck.ok && typeof amazonCheck.data === 'string' && amazonCheck.data.length > 0) {
+            return jsonResponse({ error: 'Available on Amazon', amazonUrl: amazonCheck.data }, 403);
+          }
           const rtdbRes = await rtdbFetch(env, `/books/${bookId}/manuscriptTxt.json`);
           if (rtdbRes.ok && typeof rtdbRes.data === 'string' && rtdbRes.data.length > 0) {
             if (wantRaw) {

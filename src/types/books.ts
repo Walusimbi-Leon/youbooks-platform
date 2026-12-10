@@ -21,6 +21,7 @@ export interface BookRecord {
   coverAccent?: string;
   bookUrl?: string;
   manuscriptUrl?: string;
+  amazonUrl?: string;
   isBuiltIn: boolean;
   shelf: BookShelf;
   isFavorite: boolean;
