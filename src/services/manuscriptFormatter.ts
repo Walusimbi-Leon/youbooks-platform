@@ -65,6 +65,7 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
 
     if (!trimmed) continue;
     if (trimmed === 'END OF MANUSCRIPT') continue;
+    if (/^={5,}$/.test(trimmed)) continue;
 
     // Skip top raw title/byline/edition lines (rendered in title section)
     if (i < 8) {
@@ -166,6 +167,21 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
         current = {
           title: `${plainTitleChapMatch[1]}. ${plainTitleChapMatch[2].trim()}`,
           subtitle: `Chapter ${plainTitleChapMatch[1]}`,
+          paragraphs: [],
+        };
+        continue;
+      }
+    }
+
+    // Season / Episode heading: Season One — Episode One: "A Song for the Rain"
+    if (!inContentsBlock) {
+      const episodeMatch = trimmed.match(/^(Season\s+[A-Za-z0-9]+)\s*[—–-]\s*(Episode\s+[A-Za-z0-9]+)\s*[:—–-]\s*(.+)$/i);
+      if (episodeMatch) {
+        pushCurrent();
+        const cleanEpTitle = episodeMatch[3].trim().replace(/^["“]|["”]$/g, '');
+        current = {
+          title: `${episodeMatch[2]} — ${cleanEpTitle}`,
+          subtitle: `${episodeMatch[1]} · ${episodeMatch[2]}`,
           paragraphs: [],
         };
         continue;

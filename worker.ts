@@ -20,6 +20,26 @@ const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
 
 const FALLBACK_CATALOG = [
   {
+    id: 'the-last-of-you',
+    title: 'The Last of You',
+    author: 'Walusimbi Leon',
+    description:
+      'Expanded Edition. Across late-night campus radio shifts in Atlanta and quiet diner booths after midnight, Naomi and Claire navigate memory, unspoken truth, and what it takes to stop hiding.',
+    language: 'en',
+    publisher: 'SGSS Editions',
+    year: '2026',
+    format: 'TXT',
+    coverUrl: '/api/books/the-last-of-you/cover',
+    coverAccent: '#1E3A5F',
+    manuscriptUrl: '/api/books/the-last-of-you/manuscript',
+    isBuiltIn: true,
+    shelf: 'reading',
+    isFavorite: false,
+    progress: 0,
+    chapterCount: 17,
+    addedAt: '2026-12-10T04:57:00.000Z',
+  },
+  {
     id: 'the-life-of-jeffrey-preston-bezos',
     title: 'The Life of Jeffrey Preston Bezos',
     author: 'Walusimbi Leon',
