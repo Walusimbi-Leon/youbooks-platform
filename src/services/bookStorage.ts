@@ -131,7 +131,7 @@ export async function fetchRemoteCatalog(currentBooks: BookRecord[]): Promise<Bo
         ...(starter || {}),
         ...remote,
         coverUrl: starter?.coverUrl || remote.coverUrl,
-        manuscriptUrl: remote.manuscriptUrl || `/api/books/${remote.id}/manuscript`,
+        manuscriptUrl: (remote.amazonUrl || starter?.amazonUrl) ? undefined : (remote.manuscriptUrl || `/api/books/${remote.id}/manuscript`),
         isBuiltIn: true,
         progress: Math.max(local?.progress || 0, remote.progress || 0),
         lastCfi: local?.lastCfi || remote.lastCfi,

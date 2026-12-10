@@ -78,6 +78,26 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
 
 export const STARTER_CATALOG: BookRecord[] = [
   {
+    id: 'the-life-of-jeffrey-preston-bezos',
+    title: 'The Life of Jeffrey Preston Bezos',
+    author: 'Walusimbi Leon',
+    description:
+      'First Edition. An independent biography tracing Jeffrey Preston Bezos from early technical curiosity and Miami Palmetto through Wall Street, the founding of Amazon, Prime, AWS, and Blue Origin.',
+    language: 'en',
+    publisher: 'SGSS Editions',
+    year: '2026',
+    format: 'TXT',
+    coverUrl: '/api/books/the-life-of-jeffrey-preston-bezos/cover',
+    coverAccent: '#0F172A',
+    amazonUrl: 'https://www.amazon.com/dp/B0HV516HSG',
+    isBuiltIn: true,
+    shelf: 'library',
+    isFavorite: false,
+    progress: 0,
+    chapterCount: 24,
+    addedAt: '2026-12-10T00:00:00.000Z',
+  },
+  {
     id: 'the-hands-on',
     title: 'The Hands On',
     author: 'Walusimbi Leon',

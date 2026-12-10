@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  ExternalLink,
   Heart,
   Moon,
   Search,
@@ -166,15 +167,27 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <div className="text-xs text-[#78716C] dark:text-stone-400 tabular-nums">
                 {stats.total} {stats.total === 1 ? 'edition' : 'editions'} · {stats.active} in progress · {stats.completed} finished
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenBook(featuredBook)}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#9A3412] text-[#FBF9F5] hover:bg-[#7C2D12] dark:bg-amber-600 dark:hover:bg-amber-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>{featuredBook.progress > 0 ? 'Resume' : 'Read Edition'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              {featuredBook.amazonUrl ? (
+                <a
+                  href={featuredBook.amazonUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#9A3412] text-[#FBF9F5] hover:bg-[#7C2D12] dark:bg-amber-600 dark:hover:bg-amber-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Buy this book from Amazon</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenBook(featuredBook)}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#9A3412] text-[#FBF9F5] hover:bg-[#7C2D12] dark:bg-amber-600 dark:hover:bg-amber-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>{featuredBook.progress > 0 ? 'Resume' : 'Read Edition'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -288,16 +301,29 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-6 gap-y-10">
             {filteredBooks.map((book) => {
               const pct = Math.round(book.progress * 100);
+              const isAmazonBook = Boolean(book.amazonUrl);
               return (
                 <article key={book.id} className="group flex flex-col">
                   <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => onOpenBook(book)}
-                      className="w-full text-left block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A3412] rounded-md"
-                    >
-                      <BookCover book={book} />
-                    </button>
+                    {isAmazonBook ? (
+                      <a
+                        href={book.amazonUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Buy ${book.title} from Amazon`}
+                        className="w-full text-left block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A3412] rounded-md"
+                      >
+                        <BookCover book={book} />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenBook(book)}
+                        className="w-full text-left block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A3412] rounded-md"
+                      >
+                        <BookCover book={book} />
+                      </button>
+                    )}
 
                     <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                       <button
@@ -320,29 +346,54 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <div className="mt-3 h-0.5 w-full bg-[#E5DEC9] dark:bg-stone-800 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-[#9A3412] dark:bg-amber-500 transition-all"
-                      style={{ width: `${pct}%` }}
+                      style={{ width: `${isAmazonBook ? 100 : pct}%` }}
                     />
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenBook(book)}
-                    className="mt-2.5 text-left cursor-pointer focus-visible:outline-none"
-                  >
-                    <h3 className="font-serif text-base font-medium text-[#1C1917] dark:text-[#EDEAE4] leading-snug line-clamp-2 group-hover:text-[#9A3412] dark:group-hover:text-amber-400 transition-colors">
-                      {book.title}
-                    </h3>
-                  </button>
+                  {isAmazonBook ? (
+                    <a
+                      href={book.amazonUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2.5 text-left cursor-pointer focus-visible:outline-none"
+                    >
+                      <h3 className="font-serif text-base font-medium text-[#1C1917] dark:text-[#EDEAE4] leading-snug line-clamp-2 group-hover:text-[#9A3412] dark:group-hover:text-amber-400 transition-colors">
+                        {book.title}
+                      </h3>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onOpenBook(book)}
+                      className="mt-2.5 text-left cursor-pointer focus-visible:outline-none"
+                    >
+                      <h3 className="font-serif text-base font-medium text-[#1C1917] dark:text-[#EDEAE4] leading-snug line-clamp-2 group-hover:text-[#9A3412] dark:group-hover:text-amber-400 transition-colors">
+                        {book.title}
+                      </h3>
+                    </button>
+                  )}
 
                   <p className="mt-0.5 text-xs text-[#78716C] dark:text-stone-400 truncate">
                     {book.author}
                   </p>
 
-                  <div className="mt-1 flex items-center gap-1.5 text-xs text-[#78716C] dark:text-stone-500 tabular-nums">
-                    <span>{book.publisher || 'SGSS Editions'}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{pct > 0 ? `${pct}% read` : book.year || 'Unread'}</span>
-                  </div>
+                  {isAmazonBook ? (
+                    <a
+                      href={book.amazonUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-[#9A3412] dark:text-amber-400 hover:underline"
+                    >
+                      <span>Buy this book from Amazon</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  ) : (
+                    <div className="mt-1 flex items-center gap-1.5 text-xs text-[#78716C] dark:text-stone-500 tabular-nums">
+                      <span>{book.publisher || 'SGSS Editions'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{pct > 0 ? `${pct}% read` : book.year || 'Unread'}</span>
+                    </div>
+                  )}
                 </article>
               );
             })}
