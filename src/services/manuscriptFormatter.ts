@@ -38,6 +38,50 @@ interface ParsedSection {
   paragraphs: string[];
 }
 
+const WORD_NUMBERS: Record<string, string> = {
+  ONE: '1',
+  TWO: '2',
+  THREE: '3',
+  FOUR: '4',
+  FIVE: '5',
+  SIX: '6',
+  SEVEN: '7',
+  EIGHT: '8',
+  NINE: '9',
+  TEN: '10',
+  ELEVEN: '11',
+  TWELVE: '12',
+  THIRTEEN: '13',
+  FOURTEEN: '14',
+  FIFTEEN: '15',
+  SIXTEEN: '16',
+  SEVENTEEN: '17',
+  EIGHTEEN: '18',
+  NINETEEN: '19',
+  TWENTY: '20',
+  'TWENTY-ONE': '21',
+  'TWENTY-TWO': '22',
+  'TWENTY-THREE': '23',
+  'TWENTY-FOUR': '24',
+  'TWENTY-FIVE': '25',
+  'TWENTY-SIX': '26',
+  'TWENTY-SEVEN': '27',
+  'TWENTY-EIGHT': '28',
+  'TWENTY-NINE': '29',
+  THIRTY: '30',
+};
+
+function peekNextNonEmpty(
+  lines: string[],
+  startIndex: number
+): { text: string; index: number } | null {
+  for (let j = startIndex; j < lines.length; j++) {
+    const t = lines[j].trim();
+    if (t) return { text: t, index: j };
+  }
+  return null;
+}
+
 function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSection[] {
   const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const lines = normalized.split('\n');
@@ -48,7 +92,6 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
 
   const pushCurrent = () => {
     if (!current) return;
-    // Trim leading/trailing scene breaks so chapter edges stay crisp
     while (current.paragraphs[0] === '__SCENE_BREAK__') {
       current.paragraphs.shift();
     }
@@ -64,18 +107,25 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
     const trimmed = lines[i].trim();
 
     if (!trimmed) continue;
-    if (trimmed === 'END OF MANUSCRIPT') continue;
+    if (trimmed === 'END OF MANUSCRIPT' || trimmed === 'THE END') continue;
     if (/^={5,}$/.test(trimmed)) continue;
 
     // Skip top raw title/byline/edition lines (rendered in title section)
-    if (i < 8) {
+    if (i < 10 && !current) {
       const cleanTop = trimmed.replace(/^#{1,6}\s*/, '').trim();
       if (
         cleanTop.toUpperCase() === book.title.toUpperCase() ||
         cleanTop === 'A Novel' ||
         cleanTop === 'Expanded Edition' ||
-        cleanTop.toLowerCase().startsWith('by ')
+        cleanTop.toLowerCase().startsWith('by ') ||
+        /^author\s*:/i.test(cleanTop) ||
+        /^published for digital readers/i.test(cleanTop) ||
+        /^\([A-Z\s]+\)$/.test(cleanTop) ||
+        /\(Expanded Edition\)$/i.test(cleanTop)
       ) {
+        continue;
+      }
+      if (trimmed === '---' || trimmed === '***' || trimmed === '* * *') {
         continue;
       }
     }
@@ -91,7 +141,21 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
-    if (trimmed === 'CONTENTS' || /^#{1,3}\s+Contents$/i.test(trimmed)) {
+    if (/^AUTHOR'S PREFACE/i.test(trimmed) || /^#{1,3}\s+Author's Preface/i.test(trimmed)) {
+      pushCurrent();
+      inContentsBlock = false;
+      current = {
+        title: "Author's Preface",
+        subtitle: `${book.title} · ${book.author}`,
+        paragraphs: [],
+      };
+      continue;
+    }
+
+    if (
+      /^(?:TABLE OF\s+)?CONTENTS$/i.test(trimmed) ||
+      /^#{1,3}\s+(?:Table of\s+)?Contents$/i.test(trimmed)
+    ) {
       inContentsBlock = true;
       continue;
     }
@@ -106,11 +170,42 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
+    // Ignore everything inside CONTENTS / TABLE OF CONTENTS until a real body heading
+    if (inContentsBlock) {
+      const next = peekNextNonEmpty(lines, i + 1);
+      const isUpperPartInBody =
+        /^PART\s+[IVXLC]+(?:\s*[:—–-]\s*.+)?$/.test(trimmed) &&
+        !(next && /^Chapter\s+\d+/ .test(next.text));
+      const isBodyStartHeading =
+        /^#{1,4}\s+/.test(trimmed) ||
+        /^PROLOGUE(?:\s*[:—–-]\s*.+)?$/.test(trimmed) ||
+        /^CHAPTER\s+(?:\d+|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|THIRTEEN|FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY(?:-[A-Z]+)?)\b/.test(trimmed) ||
+        isUpperPartInBody;
+      if (!isBodyStartHeading) {
+        continue;
+      }
+      inContentsBlock = false;
+    }
+
+    // Prologue heading (uppercase PROLOGUE or markdown ### Prologue)
+    const prologueMatch =
+      trimmed.match(/^#{1,4}\s+Prologue(?:\s*[:—–-]\s*(.+))?$/i) ||
+      trimmed.match(/^PROLOGUE(?:\s*[:—–-]\s*(.+))?$/);
+    if (prologueMatch) {
+      pushCurrent();
+      const sub = prologueMatch[1]?.trim();
+      current = {
+        title: sub ? `Prologue — ${sub}` : 'Prologue',
+        subtitle: 'PROLOGUE',
+        paragraphs: [],
+      };
+      continue;
+    }
+
     // Markdown Part heading: ## Part I: The Quantum Punchline
     const mdPartMatch = trimmed.match(/^#{1,3}\s+Part\s+([IVXLC]+)\s*[:—–-]\s*(.+)$/i);
     if (mdPartMatch) {
       pushCurrent();
-      inContentsBlock = false;
       current = {
         title: `Part ${mdPartMatch[1].toUpperCase()} — ${mdPartMatch[2].trim()}`,
         subtitle: `PART ${mdPartMatch[1].toUpperCase()}`,
@@ -119,28 +214,50 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
-    // Plain-text Title Case Part heading: Part I: The Spark (ignore inside CONTENTS)
-    if (!inContentsBlock) {
-      const plainTitlePartMatch = trimmed.match(/^Part\s+([IVXLC]+)\s*[:—–-]\s*(.+)$/);
-      if (plainTitlePartMatch) {
-        pushCurrent();
-        current = {
-          title: `Part ${plainTitlePartMatch[1]} — ${plainTitlePartMatch[2].trim()}`,
-          subtitle: `PART ${plainTitlePartMatch[1]}`,
-          paragraphs: [],
-        };
-        continue;
-      }
+    // Plain-text Title Case Part heading: Part I: The Spark
+    const plainTitlePartMatch = trimmed.match(/^Part\s+([IVXLC]+)\s*[:—–-]\s*(.+)$/);
+    if (plainTitlePartMatch) {
+      pushCurrent();
+      current = {
+        title: `Part ${plainTitlePartMatch[1]} — ${plainTitlePartMatch[2].trim()}`,
+        subtitle: `PART ${plainTitlePartMatch[1]}`,
+        paragraphs: [],
+      };
+      continue;
     }
 
-    // Plain-text Part heading: PART I — THE CITY OF ALMOST
-    const partMatch = trimmed.match(/^PART\s+([IVXLC]+)\s*[—–-]\s*(.+)$/);
+    // Plain-text Part heading with separator: PART I — THE CITY OF ALMOST or PART I: ORIGINS
+    const partMatch = trimmed.match(/^PART\s+([IVXLC]+)\s*[:—–-]\s*(.+)$/);
     if (partMatch) {
       pushCurrent();
-      inContentsBlock = false;
       current = {
-        title: `Part ${partMatch[1]} — ${partMatch[2]}`,
+        title: `Part ${partMatch[1]} — ${partMatch[2].trim()}`,
         subtitle: `PART ${partMatch[1]}`,
+        paragraphs: [],
+      };
+      continue;
+    }
+
+    // Standalone Part heading: PART I (next non-empty line has subtitle)
+    const standalonePartMatch = trimmed.match(/^PART\s+([IVXLC]+)$/);
+    if (standalonePartMatch) {
+      pushCurrent();
+      let partSub = '';
+      const next = peekNextNonEmpty(lines, i + 1);
+      if (
+        next &&
+        next.text !== '---' &&
+        !/^={5,}$/.test(next.text) &&
+        !/^(?:PART|CHAPTER)\b/.test(next.text)
+      ) {
+        partSub = next.text;
+        i = next.index;
+      }
+      current = {
+        title: partSub
+          ? `Part ${standalonePartMatch[1]} — ${partSub}`
+          : `Part ${standalonePartMatch[1]}`,
+        subtitle: `PART ${standalonePartMatch[1]}`,
         paragraphs: [],
       };
       continue;
@@ -150,7 +267,6 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
     const mdChapMatch = trimmed.match(/^#{1,4}\s+Chapter\s+(\d+)\s*[:—–-]\s*(.+)$/i);
     if (mdChapMatch) {
       pushCurrent();
-      inContentsBlock = false;
       current = {
         title: `${mdChapMatch[1]}. ${mdChapMatch[2].trim()}`,
         subtitle: `Chapter ${mdChapMatch[1]}`,
@@ -159,51 +275,52 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
-    // Plain-text Title Case Chapter heading: Chapter 1: The Logic of the Spiral (ignore inside CONTENTS)
-    if (!inContentsBlock) {
-      const plainTitleChapMatch = trimmed.match(/^Chapter\s+(\d+)\s*[:—–-]\s*(.+)$/);
-      if (plainTitleChapMatch) {
-        pushCurrent();
-        current = {
-          title: `${plainTitleChapMatch[1]}. ${plainTitleChapMatch[2].trim()}`,
-          subtitle: `Chapter ${plainTitleChapMatch[1]}`,
-          paragraphs: [],
-        };
-        continue;
-      }
+    // Plain-text Chapter heading with separator: Chapter 1: ... or CHAPTER 1: ...
+    const plainTitleChapMatch = trimmed.match(/^(?:Chapter|CHAPTER)\s+(\d+)\s*[:—–-]\s*(.+)$/);
+    if (plainTitleChapMatch) {
+      pushCurrent();
+      current = {
+        title: `${plainTitleChapMatch[1]}. ${plainTitleChapMatch[2].trim()}`,
+        subtitle: `Chapter ${plainTitleChapMatch[1]}`,
+        paragraphs: [],
+      };
+      continue;
     }
 
     // Season / Episode heading: Season One — Episode One: "A Song for the Rain"
-    if (!inContentsBlock) {
-      const episodeMatch = trimmed.match(/^(Season\s+[A-Za-z0-9]+)\s*[—–-]\s*(Episode\s+[A-Za-z0-9]+)\s*[:—–-]\s*(.+)$/i);
-      if (episodeMatch) {
-        pushCurrent();
-        const cleanEpTitle = episodeMatch[3].trim().replace(/^["“]|["”]$/g, '');
-        current = {
-          title: `${episodeMatch[2]} — ${cleanEpTitle}`,
-          subtitle: `${episodeMatch[1]} · ${episodeMatch[2]}`,
-          paragraphs: [],
-        };
-        continue;
-      }
+    const episodeMatch = trimmed.match(/^(Season\s+[A-Za-z0-9]+)\s*[—–-]\s*(Episode\s+[A-Za-z0-9]+)\s*[:—–-]\s*(.+)$/i);
+    if (episodeMatch) {
+      pushCurrent();
+      const cleanEpTitle = episodeMatch[3].trim().replace(/^["“]|["”]$/g, '');
+      current = {
+        title: `${episodeMatch[2]} — ${cleanEpTitle}`,
+        subtitle: `${episodeMatch[1]} · ${episodeMatch[2]}`,
+        paragraphs: [],
+      };
+      continue;
     }
 
-    // Plain-text Chapter heading: CHAPTER 1 (next line has title)
-    const chapMatch = trimmed.match(/^CHAPTER\s+(\d+)$/);
+    // Standalone Chapter heading: CHAPTER 1 or CHAPTER ONE (next non-empty line has title)
+    const chapMatch = trimmed.match(
+      /^CHAPTER\s+(\d+|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|THIRTEEN|FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY(?:-[A-Z]+)?|THIRTY)$/
+    );
     if (chapMatch) {
       pushCurrent();
-      inContentsBlock = false;
+      const chapNum = WORD_NUMBERS[chapMatch[1]] || chapMatch[1];
       let chapSub = '';
-      if (i + 1 < lines.length) {
-        const nextLine = lines[i + 1].trim();
-        if (nextLine && !nextLine.startsWith('CHAPTER') && !nextLine.startsWith('PART')) {
-          chapSub = nextLine;
-          i += 1;
-        }
+      const next = peekNextNonEmpty(lines, i + 1);
+      if (
+        next &&
+        next.text !== '---' &&
+        !/^={5,}$/.test(next.text) &&
+        !/^(?:PART|CHAPTER)\b/.test(next.text)
+      ) {
+        chapSub = next.text;
+        i = next.index;
       }
       current = {
-        title: chapSub ? `${chapMatch[1]}. ${chapSub}` : `Chapter ${chapMatch[1]}`,
-        subtitle: `Chapter ${chapMatch[1]}`,
+        title: chapSub ? `${chapNum}. ${chapSub}` : `Chapter ${chapNum}`,
+        subtitle: `Chapter ${chapNum}`,
         paragraphs: [],
       };
       continue;
@@ -213,7 +330,6 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
     const mdEpMatch = trimmed.match(/^#{1,4}\s+Epilogue(?:\s*[:—–-]\s*(.+))?$/i);
     if (mdEpMatch) {
       pushCurrent();
-      inContentsBlock = false;
       const sub = mdEpMatch[1]?.trim();
       current = {
         title: sub ? `Epilogue — ${sub}` : 'Epilogue',
@@ -225,11 +341,11 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
 
     if (trimmed === 'EPILOGUE') {
       pushCurrent();
-      inContentsBlock = false;
       let epSub = '';
-      if (i + 1 < lines.length && lines[i + 1].trim()) {
-        epSub = lines[i + 1].trim();
-        i += 1;
+      const next = peekNextNonEmpty(lines, i + 1);
+      if (next && next.text !== '---' && !/^={5,}$/.test(next.text)) {
+        epSub = next.text;
+        i = next.index;
       }
       current = {
         title: epSub ? `Epilogue — ${epSub}` : 'Epilogue',
@@ -239,12 +355,7 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       continue;
     }
 
-    if (inContentsBlock) {
-      continue;
-    }
-
     if (trimmed === '---' || trimmed === '***' || trimmed === '* * *') {
-      // Only add a scene break if we already have prose in the current section
       if (
         current &&
         current.paragraphs.length > 0 &&
