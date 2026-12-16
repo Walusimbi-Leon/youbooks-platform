@@ -108,16 +108,20 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
 
     if (!trimmed) continue;
     if (trimmed === 'END OF MANUSCRIPT' || trimmed === 'THE END') continue;
-    if (/^={5,}$/.test(trimmed)) continue;
+    if (/^={5,}$/.test(trimmed) || /^-{5,}$/.test(trimmed)) continue;
 
     // Skip top raw title/byline/edition lines (rendered in title section)
     if (i < 10 && !current) {
       const cleanTop = trimmed.replace(/^#{1,6}\s*/, '').trim();
       if (
         cleanTop.toUpperCase() === book.title.toUpperCase() ||
+        cleanTop.toUpperCase().startsWith(book.title.toUpperCase() + ' ') ||
         cleanTop === 'A Novel' ||
         cleanTop === 'Expanded Edition' ||
+        /^Season\s+\d+$/i.test(cleanTop) ||
         cleanTop.toLowerCase().startsWith('by ') ||
+        /^written by /i.test(cleanTop) ||
+        /^a biography by /i.test(cleanTop) ||
         /^author\s*:/i.test(cleanTop) ||
         /^published for digital readers/i.test(cleanTop) ||
         /^\([A-Z\s]+\)$/.test(cleanTop) ||
@@ -282,6 +286,18 @@ function parseManuscriptSections(rawText: string, book: BookRecord): ParsedSecti
       current = {
         title: `${plainTitleChapMatch[1]}. ${plainTitleChapMatch[2].trim()}`,
         subtitle: `Chapter ${plainTitleChapMatch[1]}`,
+        paragraphs: [],
+      };
+      continue;
+    }
+
+    // Markdown Episode heading: ### Episode 1: A Message from Lyon
+    const mdEpisodeMatch = trimmed.match(/^#{1,4}\s+Episode\s+(\d+)\s*[:—–-]\s*(.+)$/i);
+    if (mdEpisodeMatch) {
+      pushCurrent();
+      current = {
+        title: `Episode ${mdEpisodeMatch[1]} — ${mdEpisodeMatch[2].trim()}`,
+        subtitle: `Episode ${mdEpisodeMatch[1]}`,
         paragraphs: [],
       };
       continue;
